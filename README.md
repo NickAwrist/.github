@@ -10,5 +10,5 @@ Reusable workflows and composite actions shared across `NickAwrist` repositories
 ## Reusable workflows
 
 - `NickAwrist/.github/.github/workflows/ts-ci.yml@main`: Portable `check` job (`fetch-depth: 0` by default so contract checks can compare against `origin/main`), optional `browser` job, and optional `linux` sandbox job.
-- `NickAwrist/.github/.github/workflows/ts-nightly.yml@main`: Scheduled or manual soak tests (`--rerun-each=5`) and optional browser `performance` check so slow or noisy checks do not block PRs.
+- `NickAwrist/.github/.github/workflows/ts-nightly.yml@main`: Scheduled or manual soak tests (`--rerun-each=5`) and optional browser `performance` check. Scheduled runs skip automatically when `HEAD` matches the last successful nightly run on the branch (callers must grant `permissions: { contents: read, actions: read }`).
 - `NickAwrist/.github/.github/workflows/ios-ci.yml@main`: Single-job `xcodebuild test` with shared `-derivedDataPath` and an optional secondary build scheme.
