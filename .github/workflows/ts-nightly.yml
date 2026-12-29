@@ -1,0 +1,93 @@
+name: TypeScript Nightly
+
+on:
+  workflow_call:
+    inputs:
+      bun-version:
+        description: Bun version override (defaults to packageManager in package.json)
+        required: false
+        type: string
+        default: ''
+      run-soak:
+        description: Run randomized multi-pass soak tests to catch flakes
+        required: false
+        type: boolean
+        default: true
+      soak-command:
+        description: Command for the soak job
+        required: false
+        type: string
+        default: 'bun test --no-env-file --randomize --rerun-each=5 --only-failures tests/unit tests/api'
+      run-perf:
+        description: Run browser performance budget checks
+        required: false
+        type: boolean
+        default: false
+      perf-build-command:
+        description: Optional build command before perf check
+        required: false
+        type: string
+        default: ''
+      perf-command:
+        description: Performance check command
+        required: false
+        type: string
+        default: 'bun run perf:check'
+      perf-artifact-path:
+        description: Optional path to upload perf measurements
+        required: false
+        type: string
+        default: ''
+      runner:
+        description: GitHub Actions runner label
+        required: false
+        type: string
+        default: 'ubuntu-24.04'
+
+permissions:
+  contents: read
+
+jobs:
+  soak:
+    if: ${{ inputs.run-soak }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bun and install dependencies
+        uses: NickAwrist/.github/.github/actions/setup-bun@main
+        with:
+          bun-version: ${{ inputs.bun-version }}
+
+      - name: Run soak tests
+        run: ${{ inputs.soak-command }}
+
+  performance:
+    if: ${{ inputs.run-perf }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up browser checks
+        uses: NickAwrist/.github/.github/actions/setup-browser@main
+        with:
+          bun-version: ${{ inputs.bun-version }}
+
+      - name: Build application for performance check
+        if: ${{ inputs.perf-build-command != '' }}
+        run: ${{ inputs.perf-build-command }}
+
+      - name: Run performance check
+        run: ${{ inputs.perf-command }}
+
+      - name: Upload performance measurements
+        if: always() && inputs.perf-artifact-path != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: performance-check
+          path: ${{ inputs.perf-artifact-path }}
+          if-no-files-found: ignore

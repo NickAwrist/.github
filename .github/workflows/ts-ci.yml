@@ -1,0 +1,139 @@
+name: TypeScript CI
+
+on:
+  workflow_call:
+    inputs:
+      bun-version:
+        description: Bun version override (defaults to packageManager in package.json)
+        required: false
+        type: string
+        default: ''
+      fetch-depth:
+        description: Git checkout fetch depth (0 keeps origin/main available for breaking checks)
+        required: false
+        type: number
+        default: 0
+      check-command:
+        description: Portable read-only verification command
+        required: false
+        type: string
+        default: 'bun run check'
+      run-browser:
+        description: Run Playwright browser E2E job
+        required: false
+        type: boolean
+        default: false
+      browser-build-command:
+        description: Optional build command before running Playwright
+        required: false
+        type: string
+        default: ''
+      browser-command:
+        description: Playwright test command
+        required: false
+        type: string
+        default: 'bun run test:browser'
+      browser-skip-build-env:
+        description: Export PW_SKIP_BUILD=1 when browser-build-command is set
+        required: false
+        type: boolean
+        default: true
+      browser-artifact-path:
+        description: Path uploaded on browser failure
+        required: false
+        type: string
+        default: '.cache/browser-results'
+      run-linux-sandbox:
+        description: Run Linux Bubblewrap/AppArmor containment suite
+        required: false
+        type: boolean
+        default: false
+      linux-apparmor-profile:
+        description: Optional AppArmor profile path to load before running Linux tests
+        required: false
+        type: string
+        default: ''
+      linux-command:
+        description: Linux sandbox test command
+        required: false
+        type: string
+        default: 'bun run test:linux'
+      runner:
+        description: GitHub Actions runner label
+        required: false
+        type: string
+        default: 'ubuntu-24.04'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ inputs.fetch-depth }}
+
+      - name: Set up Bun and install dependencies
+        uses: NickAwrist/.github/.github/actions/setup-bun@main
+        with:
+          bun-version: ${{ inputs.bun-version }}
+
+      - name: Run repository gate
+        run: ${{ inputs.check-command }}
+
+  browser:
+    if: ${{ inputs.run-browser }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up browser checks
+        uses: NickAwrist/.github/.github/actions/setup-browser@main
+        with:
+          bun-version: ${{ inputs.bun-version }}
+
+      - name: Build application for browser tests
+        if: ${{ inputs.browser-build-command != '' }}
+        run: ${{ inputs.browser-build-command }}
+
+      - name: Run browser tests
+        env:
+          PW_SKIP_BUILD: ${{ inputs.browser-skip-build-env && inputs.browser-build-command != '' && '1' || '' }}
+        run: ${{ inputs.browser-command }}
+
+      - name: Upload failure traces
+        if: failure() && inputs.browser-artifact-path != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-results
+          path: ${{ inputs.browser-artifact-path }}
+          if-no-files-found: ignore
+
+  linux:
+    if: ${{ inputs.run-linux-sandbox }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Bubblewrap
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap
+
+      - name: Load AppArmor profile
+        if: ${{ inputs.linux-apparmor-profile != '' }}
+        run: sudo apparmor_parser -r "${{ inputs.linux-apparmor-profile }}"
+
+      - name: Set up Bun and install dependencies
+        uses: NickAwrist/.github/.github/actions/setup-bun@main
+        with:
+          bun-version: ${{ inputs.bun-version }}
+
+      - name: Run Linux sandbox tests
+        run: ${{ inputs.linux-command }}
