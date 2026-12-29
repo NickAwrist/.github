@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       working-directory:
-        description: Directory containing the Xcode project
+        description: Directory containing the Xcode project or project.yml
         required: false
         type: string
         default: 'ios'
@@ -20,6 +20,11 @@ on:
         description: xcodebuild destination string
         required: true
         type: string
+      test-args:
+        description: Optional extra flags passed to xcodebuild test (for example -only-testing:EulerTests)
+        required: false
+        type: string
+        default: ''
       extra-build-scheme:
         description: Optional secondary scheme to build reusing DerivedData
         required: false
@@ -47,6 +52,19 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Generate Xcode project with XcodeGen
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          IOS_TEAM_ID: '0000000000'
+          IOS_BUNDLE_PREFIX: 'dev.ci'
+        run: |
+          if [ -f project.yml ]; then
+            if ! command -v xcodegen >/dev/null 2>&1; then
+              brew install xcodegen
+            fi
+            xcodegen generate
+          fi
+
       - name: Test iOS scheme
         working-directory: ${{ inputs.working-directory }}
         run: >
@@ -56,6 +74,7 @@ jobs:
           -destination "${{ inputs.destination }}"
           -derivedDataPath build/DerivedData
           CODE_SIGNING_ALLOWED=NO
+          ${{ inputs.test-args }}
 
       - name: Build secondary scheme
         if: ${{ inputs.extra-build-scheme != '' }}
